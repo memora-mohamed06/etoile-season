@@ -1,0 +1,202 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../supabase';
+import { getFix, distanceM } from '../geo';
+import { friendly } from '../errors';
+import type { Profile } from '../types';
+
+type Dest = { id: string; seq: number; status: string; name: string; lat: number | null; lng: number | null; radius_m: number };
+type Day = {
+  rep: { id: string; code: string | null; full_name: string; max_destinations: number } | null;
+  season: { name: string } | null;
+  warehouse: { id: string; name: string; lat: number | null; lng: number | null; geofence_radius_m: number; departure_distance_m: number } | null;
+  schedule: { required_arrival_at: string; grace_minutes: number; note: string | null } | null;
+  visit: { arrived_at: string; late_minutes: number | null } | null;
+  trip: { id: string; status: string; work_state: string } | null;
+  stages: { stage: string; occurred_at: string }[];
+  destinations: Dest[];
+  returns_count: number;
+};
+
+const STATE_AR: Record<string, string> = {
+  not_started: 'لم يبدأ', arrived_warehouse: 'وصل المخزن', vehicle_in: 'السيارة داخل المخزن',
+  loading: 'تحت التحميل', load_done: 'انتهى التحميل', locked: 'السيارة مقفولة',
+  departed: 'في الطريق', at_destination: 'وصل وجهة', all_destinations_done: 'خلص الوجهات',
+  back_at_warehouse: 'عاد للمخزن', day_closed: 'انتهى يوم العمل',
+};
+
+const STAGE_AR: Record<string, string> = {
+  vehicle_in: 'دخول السيارة', load_start: 'بداية التحميل', load_end: 'نهاية التحميل',
+  vehicle_lock: 'قفل السيارة', departure: 'المغادرة', return_to_warehouse: 'العودة للمخزن', day_closed: 'إنهاء اليوم',
+};
+
+const NEXT: Record<string, string | null> = {
+  '': 'vehicle_in', vehicle_in: 'load_start', load_start: 'load_end', load_end: 'vehicle_lock',
+  vehicle_lock: 'departure', departure: 'return_to_warehouse', return_to_warehouse: 'day_closed',
+};
+
+export default function RepHome({ profile }: { profile: Profile }) {
+  const [day, setDay] = useState<Day | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  const [skipFor, setSkipFor] = useState<string | null>(null);
+  const [skipReason, setSkipReason] = useState('');
+
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.rpc('my_day');
+    if (error) { setError(friendly(error.message)); return; }
+    setDay(data as Day);
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const lastStage = day?.stages?.length ? day.stages[day.stages.length - 1].stage : '';
+  const nextStage = NEXT[lastStage] ?? null;
+
+  async function run(label: string, fn: () => Promise<void>) {
+    setBusy(label); setError(null); setInfo(null);
+    try { await fn(); await load(); } catch (e) { setError(e instanceof Error ? e.message : friendly(String(e))); }
+    setBusy(null);
+  }
+
+  async function arrive() {
+    await run('arrive', async () => {
+      const fix = await getFix();
+      const { error } = await supabase!.rpc('record_arrival', {
+        p_warehouse_id: day!.warehouse!.id, p_lat: fix.lat, p_lng: fix.lng,
+        p_accuracy: fix.accuracy, p_device_time: fix.at.toISOString(), p_client_event_id: crypto.randomUUID(),
+      });
+      if (error) throw new Error(friendly(error.message));
+      setInfo('اتسجل وصولك المخزن.');
+    });
+  }
+
+  async function stage(stageName: string) {
+    await run(stageName, async () => {
+      let lat: number | null = null, lng: number | null = null, acc: number | null = null;
+      const wh = day!.warehouse;
+      if (wh?.lat && wh?.lng) {
+        const fix = await getFix();
+        lat = fix.lat; lng = fix.lng; acc = fix.accuracy;
+        if (stageName === 'departure') {
+          const d = distanceM(fix.lat, fix.lng, wh.lat, wh.lng);
+          if (d < wh.departure_distance_m) {
+            throw new Error(`لسه قريب من المخزن (${Math.round(d)} متر). لازم تبعد ${wh.departure_distance_m} متر على الأقل.`);
+          }
+        }
+      }
+      const { error } = await supabase!.rpc('record_stage', {
+        p_trip_id: day!.trip!.id, p_stage: stageName, p_lat: lat, p_lng: lng,
+        p_accuracy: acc, p_device_time: new Date().toISOString(), p_client_event_id: crypto.randomUUID(), p_note: null,
+      });
+      if (error) throw new Error(friendly(error.message));
+      setInfo(`اتسجل: ${STAGE_AR[stageName] ?? stageName}`);
+    });
+  }
+
+  async function arrived(dest: Dest) {
+    await run(dest.id, async () => {
+      const fix = await getFix();
+      const { error } = await supabase!.rpc('record_destination_arrival', {
+        p_trip_destination_id: dest.id, p_lat: fix.lat, p_lng: fix.lng,
+        p_accuracy: fix.accuracy, p_device_time: fix.at.toISOString(),
+      });
+      if (error) throw new Error(friendly(error.message));
+      setInfo(`اتسجل وصولك ${dest.name}.`);
+    });
+  }
+
+  async function skip() {
+    if (!skipFor || !skipReason.trim()) { setError('اكتب سبب التخطي.'); return; }
+    await run('skip', async () => {
+      const { error } = await supabase!.rpc('skip_destination', { p_trip_destination: skipFor, p_reason: skipReason.trim() });
+      if (error) throw new Error(friendly(error.message));
+      setSkipFor(null); setSkipReason(''); setInfo('اتسجل تخطي الوجهة بالسبب.');
+    });
+  }
+
+  if (!day) return <div className="et-empty">جارٍ التحميل…</div>;
+  if (!day.rep) return <div className="et-empty">الحساب ده مش مربوط بمندوب نشط. كلم المدير.</div>;
+
+  const state = day.trip?.work_state ?? 'not_started';
+  const pendingDests = day.destinations.filter((d) => d.status === 'planned');
+
+  return (
+    <div>
+      <div className="et-top">
+        <b>إدارة مواسم إيتوال</b>
+        <button className="et-btn-ghost" onClick={() => supabase?.auth.signOut()}>خروج</button>
+      </div>
+      <div className="et-wrap et-grid">
+        <div className="et-card">
+          <h1 className="et-h1">{day.rep.full_name}</h1>
+          <p className="et-sub">كود {day.rep.code ?? '—'} · {day.season?.name ?? '—'}</p>
+          <div className="et-row" style={{ marginTop: 10, gap: 6 }}>
+            <span className={`et-chip ${state === 'day_closed' ? '' : 'ok'}`}>{STATE_AR[state] ?? state}</span>
+            <span className="et-chip">وجهات {day.destinations.length}/{day.rep.max_destinations}</span>
+            <span className="et-chip">مرتجعات {day.returns_count}</span>
+          </div>
+
+          {day.schedule ? (
+            <div className="et-note">
+              ميعاد اليوم <b>{day.schedule.required_arrival_at.slice(0, 5)}</b> · سماح {day.schedule.grace_minutes} دقيقة
+              {day.visit?.late_minutes ? ` · تأخير ${day.visit.late_minutes} دقيقة` : day.visit ? ' · في الميعاد' : ''}
+            </div>
+          ) : (
+            <div className="et-note">المدير لسه محددش ميعاد النهاردة.</div>
+          )}
+
+          {error && <div className="et-err">{error}</div>}
+          {info && <div className="et-note">{info}</div>}
+
+          {!day.visit && (
+            <button className="et-btn" disabled={busy !== null || !day.warehouse} onClick={arrive}>
+              {busy === 'arrive' ? 'بيتسجل…' : `وصلت: ${day.warehouse?.name ?? 'المخزن'}`}
+            </button>
+          )}
+
+          {day.visit && nextStage && (
+            <button className="et-btn" disabled={busy !== null} onClick={() => stage(nextStage)}>
+              {busy === nextStage ? 'بيتسجل…' : STAGE_AR[nextStage]}
+            </button>
+          )}
+
+          {day.visit && !nextStage && <div className="et-note">خلصت كل خطوات اليوم.</div>}
+        </div>
+
+        <div className="et-card">
+          <h2 className="et-h1" style={{ fontSize: 17 }}>الوجهات</h2>
+          {day.destinations.length === 0 && <div className="et-empty">المدير لسه مخصصش وجهات.</div>}
+          {day.destinations.map((d) => (
+            <div key={d.id} style={{ padding: '9px 0', borderBottom: '1px solid var(--line)' }}>
+              <div className="et-row" style={{ justifyContent: 'space-between' }}>
+                <div>
+                  <div>{d.seq}. {d.name}</div>
+                  <div className="et-muted">
+                    {d.status === 'arrived' ? 'تم الوصول' : d.status === 'skipped' ? 'متخطاة' : 'لم تُزر'}
+                  </div>
+                </div>
+                {d.status === 'planned' && (
+                  <div className="et-row" style={{ gap: 6 }}>
+                    <button className="et-btn-ghost" disabled={busy !== null} onClick={() => arrived(d)}>
+                      {busy === d.id ? '…' : 'وصلت'}
+                    </button>
+                    <button className="et-btn-ghost" onClick={() => { setSkipFor(d.id); setSkipReason(''); }}>تخطي</button>
+                  </div>
+                )}
+              </div>
+              {skipFor === d.id && (
+                <div style={{ marginTop: 8 }}>
+                  <input className="et-input" placeholder="سبب التخطي" value={skipReason}
+                         onChange={(e) => setSkipReason(e.target.value)} />
+                  <button className="et-btn" onClick={skip}>تأكيد التخطي</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
