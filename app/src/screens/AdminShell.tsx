@@ -13,6 +13,8 @@ import Audit from './Audit';
 import Assistant from './Assistant';
 import Alerts from './Alerts';
 import Users from './Users';
+import Settings from './Settings';
+import PasswordChange from './PasswordChange';
 
 const TABS = [
   { id: 'today', label: 'لوحة اليوم' },
@@ -27,6 +29,7 @@ const TABS = [
   { id: 'assistant', label: 'المساعد' },
   { id: 'alerts', label: 'التنبيهات' },
   { id: 'users', label: 'المستخدمون' },
+  { id: 'settings', label: 'الإعدادات' },
 ] as const;
 
 const STATUS_AR: Record<string, string> = {
@@ -64,6 +67,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         <b>إدارة مواسم إيتوال</b>
         <div className="et-row" style={{ gap: 8 }}>
           <span style={{ fontSize: 13, opacity: 0.85 }}>{profile.display_name}</span>
+          <PasswordChange />
           <button className="et-btn-ghost" onClick={() => supabase?.auth.signOut()}>خروج</button>
         </div>
       </div>
@@ -110,6 +114,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'assistant' && <Assistant seasonId={seasonId} />}
         {tab === 'alerts' && <Alerts version={version} seasonId={seasonId} />}
         {tab === 'users' && <Users version={version} />}
+        {tab === 'settings' && <Settings version={version} seasonId={seasonId} />}
       </div>
     </div>
   );

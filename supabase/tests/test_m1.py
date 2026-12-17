@@ -407,6 +407,44 @@ check('rep sees no alerts', len(q("select app.alerts_list(%s, true)", (season,))
 expect_error('rep cannot run the alert engine', lambda: q("select app.eval_alerts(%s)", (season,)), 'not allowed')
 commit()
 
+
+# ---------------------------------------------------------------- M8: settings, warehouses, destinations, vehicles
+as_user(ids['admin'])
+q("select app.set_setting(%s,'dues.local_trip','60'::jsonb)", (season,))
+check('a season setting can be saved', one("select value from settings where season_id=%s and key='dues.local_trip'", (season,)) is not None)
+check('settings_list returns the saved value', q("select app.settings_list(%s)", (season,))[0][0].get('dues.local_trip') is not None)
+wid2 = q("select app.save_warehouse(null,%s,'مخزن تجربة','T1','عنوان',30.05,31.24,150,500)", (season,))[0][0]
+check('warehouse can be created', wid2 is not None)
+expect_error('geofence outside the allowed range rejected',
+             lambda: q("select app.save_warehouse(null,%s,'مخزن غلط',null,null,30.05,31.24,5,500)", (season,)), 'geofence')
+did2 = q("select app.save_destination(null,%s,'وجهة تجربة','شارع',30.06,31.25,120)", (season,))[0][0]
+check('destination can be created', did2 is not None)
+expect_error('destination without a name rejected',
+             lambda: q("select app.save_destination(null,%s,'',null,null,null,null)", (season,)), 'destination name is required')
+vid2 = q("select app.save_vehicle(null,%s,'ط ب ج 123',500,null)", (season,))[0][0]
+check('vehicle can be created', vid2 is not None)
+commit()
+
+as_user(ids['rep1'])
+expect_error('rep cannot change a season price',
+             lambda: q("select app.set_setting(%s,'dues.local_trip','999'::jsonb)", (season,)), 'not allowed')
+commit()
+
+
+# ---------------------------------------------------------------- M9: background GPS points
+as_user(ids['rep1'])
+pid = q("select app.record_gps_point(30.0444, 31.2357, 8, 1.2, 90, null, 'background')")[0][0]
+check('a background gps point is stored', pid is not None)
+check('gps point belongs to the rep', one("select count(*) from gps_points where rep_id=%s", (r1,)) >= 1)
+expect_error('out of range coordinates rejected',
+             lambda: q("select app.record_gps_point(200, 31, null, null, null, null, 'x')"), 'out of range')
+commit()
+
+as_user(ids['mgr'])
+expect_error('a manager without a rep row cannot post gps points',
+             lambda: q("select app.record_gps_point(30.0, 31.0, null, null, null, null, 'x')"), 'not a rep')
+commit()
+
 print('\n%d passed, %d failed' % (len(PASS), len(FAIL)))
 if FAIL:
     print('FAILED:', FAIL)

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">إيتوال</string>
+    <string name="title_activity_main">إيتوال</string>
+    <string name="package_name">com.etoile.season</string>
+    <string name="custom_url_scheme">com.etoile.season</string>
+</resources>

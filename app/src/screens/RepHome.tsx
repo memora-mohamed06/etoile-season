@@ -3,6 +3,8 @@ import { supabase } from '../supabase';
 import { getFix, distanceM } from '../geo';
 import { friendly } from '../errors';
 import { call, flush, pendingCount } from '../offline';
+import PasswordChange from './PasswordChange';
+import { startTracking, stopTracking, trackingOn, isNative } from '../tracking';
 import type { Profile } from '../types';
 
 type Dest = { id: string; seq: number; status: string; name: string; lat: number | null; lng: number | null; radius_m: number };
@@ -48,6 +50,8 @@ export default function RepHome({ profile }: { profile: Profile }) {
   const [queued, setQueued] = useState(pendingCount());
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
   const [syncing, setSyncing] = useState(false);
+  const [tracking, setTracking] = useState(trackingOn());
+  const [trackMsg, setTrackMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -76,6 +80,13 @@ export default function RepHome({ profile }: { profile: Profile }) {
       window.removeEventListener('offline', onOffline);
     };
   }, [load]);
+
+  async function toggleTracking() {
+    setTrackMsg(null);
+    if (tracking) { await stopTracking(); setTracking(false); setTrackMsg('اتوقف التتبع.'); return; }
+    const r = await startTracking();
+    setTracking(r.ok); setTrackMsg(r.message);
+  }
 
   async function syncNow() {
     setSyncing(true); setError(null);
@@ -187,7 +198,10 @@ export default function RepHome({ profile }: { profile: Profile }) {
     <div>
       <div className="et-top">
         <b>إدارة مواسم إيتوال</b>
-        <button className="et-btn-ghost" onClick={() => supabase?.auth.signOut()}>خروج</button>
+        <div className="et-row" style={{ gap: 8 }}>
+          <PasswordChange />
+          <button className="et-btn-ghost" onClick={() => supabase?.auth.signOut()}>خروج</button>
+        </div>
       </div>
       <div className="et-wrap et-grid">
         <div className="et-card">
@@ -195,6 +209,10 @@ export default function RepHome({ profile }: { profile: Profile }) {
           <p className="et-sub">كود {day.rep.code ?? '—'} · {day.season?.name ?? '—'}</p>
           <div className="et-row" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
             <span className={`et-chip ${online ? 'ok' : 'warn'}`}>{online ? 'متصل' : 'مفيش شبكة'}</span>
+            <button className={`et-chip ${tracking ? 'ok' : ''}`} style={{ cursor: 'pointer' }} onClick={toggleTracking}>
+              {tracking ? 'التتبع شغال — إيقاف' : 'شغّل تتبع الموقع'}
+            </button>
+            {!isNative() && <span className="et-muted" style={{ fontSize: 11 }}>التتبع في الخلفية بيشتغل من تطبيق الأندرويد</span>}
             {queued > 0 && (
               <button className="et-chip warn" onClick={syncNow} disabled={syncing || !online} style={{ cursor: 'pointer' }}>
                 {syncing ? 'بيتزامن…' : `${queued} عملية مستنية المزامنة`}
@@ -214,6 +232,7 @@ export default function RepHome({ profile }: { profile: Profile }) {
             <div className="et-note">المدير لسه محددش ميعاد النهاردة.</div>
           )}
 
+          {trackMsg && <div className="et-note">{trackMsg}</div>}
           {error && <div className="et-err">{error}</div>}
           {info && <div className="et-note">{info}</div>}
 

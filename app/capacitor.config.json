@@ -1,0 +1,13 @@
+{
+  "appId": "com.etoile.season",
+  "appName": "إيتوال",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "BackgroundGeolocation": {
+      "notificationTitle": "إيتوال — تتبع موقعك شغال",
+      "notificationText": "التطبيق بيسجل موقعك أثناء يوم العمل"
+    }
+  }
+}
