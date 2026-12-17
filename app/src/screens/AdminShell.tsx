@@ -10,6 +10,7 @@ import Evaluations from './Evaluations';
 import Dues from './Dues';
 import Reports from './Reports';
 import Audit from './Audit';
+import Assistant from './Assistant';
 
 const TABS = [
   { id: 'today', label: 'لوحة اليوم' },
@@ -21,6 +22,7 @@ const TABS = [
   { id: 'dues', label: 'المستحقات' },
   { id: 'reports', label: 'التقارير' },
   { id: 'audit', label: 'سجل التدقيق' },
+  { id: 'assistant', label: 'المساعد' },
 ] as const;
 
 const STATUS_AR: Record<string, string> = {
@@ -101,6 +103,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'dues' && <Dues version={version} seasonId={seasonId} />}
         {tab === 'reports' && <Reports version={version} seasonId={seasonId} />}
         {tab === 'audit' && <Audit version={version} />}
+        {tab === 'assistant' && <Assistant seasonId={seasonId} />}
       </div>
     </div>
   );
