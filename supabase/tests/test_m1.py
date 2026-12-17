@@ -354,6 +354,59 @@ as_user(ids['rep1'])
 check('rep sees only their own dues row', len(q("select app.dues_summary(%s, current_date, current_date)", (season,))[0][0]) == 1)
 commit()
 
+
+# ---------------------------------------------------------------- M6: reports + audit
+as_user(ids['mgr'])
+rows = q("select app.report_range(%s, current_date, current_date)", (season,))[0][0]
+check('report_range returns a row per rep-day with movement', isinstance(rows, list) and len(rows) >= 1, str(rows)[:120])
+check('report row carries the day and the rep name', 'work_date' in rows[0] and rows[0]['full_name'])
+check('report row counts destinations', 'destinations_planned' in rows[0] and 'destinations_done' in rows[0])
+audit = q("select app.audit_page(50, null)")[0][0]
+check('audit_page returns entries for a manager', isinstance(audit, list) and len(audit) > 0)
+check('audit entry carries action and hash', 'action' in audit[0] and 'hash' in audit[0])
+commit()
+
+as_user(ids['rep1'])
+check('rep sees no audit entries', len(q("select app.audit_page(50, null)")[0][0]) == 0)
+commit()
+
+
+# ---------------------------------------------------------------- M7: alerts + users/permissions
+as_user(ids['mgr'])
+n_alerts = q("select app.eval_alerts(%s)", (season,))[0][0]
+check('eval_alerts runs for a manager', isinstance(n_alerts, int))
+check('default alert rules are created', len(q("select app.alert_rules_list(%s)", (season,))[0][0]) == 4)
+check('late arrival raises an alert', len(q("select app.alerts_list(%s, true)", (season,))[0][0]) >= 1)
+aid = q("select id from alerts where season_id=%s limit 1", (season,))[0][0]
+q("select app.ack_alert(%s)", (aid,))
+check('alert can be acknowledged', one("select acknowledged_at is not null from alerts where id=%s", (aid,)) is True)
+q("select app.set_alert_rule(%s,'late_arrival',5,'critical',true)", (season,))
+check('alert rule threshold can be changed',
+      one("select threshold_minutes from alert_rules where season_id=%s and type='late_arrival'", (season,)) == 5)
+commit()
+
+as_user(ids['admin'])
+users_json = q("select app.users_admin()")[0][0]
+check('users_admin lists users for a super admin', isinstance(users_json, list) and len(users_json) >= 3)
+check('permission catalog is exposed', len(q("select app.permission_catalog()")[0][0]) >= 10)
+q("select app.set_override(%s,'reports.view',true)", (ids['rep1'],))
+check('permission override can be granted',
+      one("select allowed from user_permission_overrides where user_id=%s and permission_code='reports.view'", (ids['rep1'],)) is True)
+q("select app.set_override(%s,'reports.view',null)", (ids['rep1'],))
+check('override can be removed again',
+      one("select count(*) from user_permission_overrides where user_id=%s and permission_code='reports.view'", (ids['rep1'],)) == 0)
+expect_error('a super admin cannot change their own role',
+             lambda: q("select app.set_user_role(%s,'season_manager')", (ids['admin'],)), 'your own role')
+as_user(ids['mgr'])
+expect_error('a season manager cannot grant permissions',
+             lambda: q("select app.set_override(%s,'reports.view',true)", (ids['rep2'],)), 'not allowed')
+commit()
+
+as_user(ids['rep1'])
+check('rep sees no alerts', len(q("select app.alerts_list(%s, true)", (season,))[0][0]) == 0)
+expect_error('rep cannot run the alert engine', lambda: q("select app.eval_alerts(%s)", (season,)), 'not allowed')
+commit()
+
 print('\n%d passed, %d failed' % (len(PASS), len(FAIL)))
 if FAIL:
     print('FAILED:', FAIL)
