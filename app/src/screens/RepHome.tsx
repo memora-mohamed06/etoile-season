@@ -41,6 +41,9 @@ export default function RepHome({ profile }: { profile: Profile }) {
   const [info, setInfo] = useState<string | null>(null);
   const [skipFor, setSkipFor] = useState<string | null>(null);
   const [skipReason, setSkipReason] = useState('');
+  const [reasons, setReasons] = useState<{ id: string; name: string }[]>([]);
+  const [retFor, setRetFor] = useState<string | null>(null);
+  const [ret, setRet] = useState({ product: '', qty: '1', reason: '', note: '' });
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -50,6 +53,14 @@ export default function RepHome({ profile }: { profile: Profile }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  useEffect(() => {
+    (async () => {
+      if (!supabase) return;
+      const { data } = await supabase.from('return_reasons').select('id, name').eq('is_active', true).order('name');
+      setReasons((data as { id: string; name: string }[]) ?? []);
+    })();
+  }, []);
 
   const lastStage = day?.stages?.length ? day.stages[day.stages.length - 1].stage : '';
   const nextStage = NEXT[lastStage] ?? null;
@@ -113,6 +124,20 @@ export default function RepHome({ profile }: { profile: Profile }) {
       const { error } = await supabase!.rpc('skip_destination', { p_trip_destination: skipFor, p_reason: skipReason.trim() });
       if (error) throw new Error(friendly(error.message));
       setSkipFor(null); setSkipReason(''); setInfo('اتسجل تخطي الوجهة بالسبب.');
+    });
+  }
+
+  async function saveReturn(dest: Dest) {
+    if (!ret.product.trim()) { setError('اكتب اسم الصنف.'); return; }
+    await run(`ret-${dest.id}`, async () => {
+      const { error } = await supabase!.rpc('record_return', {
+        p_trip_destination: dest.id, p_product: ret.product.trim(), p_qty: Number(ret.qty || 1),
+        p_reason: ret.reason || null, p_note: ret.note.trim() || null, p_return_type: 'partial',
+        p_client_event_id: crypto.randomUUID(),
+      });
+      if (error) throw new Error(friendly(error.message));
+      setRetFor(null); setRet({ product: '', qty: '1', reason: '', note: '' });
+      setInfo('اتسجل المرتجع، ومحتاج موافقة المدير.');
     });
   }
 
@@ -185,7 +210,32 @@ export default function RepHome({ profile }: { profile: Profile }) {
                     <button className="et-btn-ghost" onClick={() => { setSkipFor(d.id); setSkipReason(''); }}>تخطي</button>
                   </div>
                 )}
+                {d.status !== 'skipped' && (
+                  <button className="et-btn-ghost" disabled={busy !== null}
+                          onClick={() => { setRetFor(retFor === d.id ? null : d.id); setError(null); }}>
+                    تسجيل مرتجع
+                  </button>
+                )}
               </div>
+              {retFor === d.id && (
+                <div style={{ marginTop: 8 }}>
+                  <input className="et-input" placeholder="اسم الصنف" value={ret.product}
+                         onChange={(e) => setRet({ ...ret, product: e.target.value })} />
+                  <div className="et-row" style={{ gap: 8, marginTop: 8 }}>
+                    <input className="et-input" type="number" min={1} placeholder="الكمية" style={{ maxWidth: 100 }}
+                           value={ret.qty} onChange={(e) => setRet({ ...ret, qty: e.target.value })} />
+                    <select className="et-input" value={ret.reason} onChange={(e) => setRet({ ...ret, reason: e.target.value })}>
+                      <option value="">— سبب المرتجع —</option>
+                      {reasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                    </select>
+                  </div>
+                  <input className="et-input" placeholder="ملاحظة (اختياري)" value={ret.note}
+                         onChange={(e) => setRet({ ...ret, note: e.target.value })} />
+                  <button className="et-btn" disabled={busy !== null} onClick={() => saveReturn(d)}>
+                    {busy === `ret-${d.id}` ? 'بيتسجل…' : 'حفظ المرتجع'}
+                  </button>
+                </div>
+              )}
               {skipFor === d.id && (
                 <div style={{ marginTop: 8 }}>
                   <input className="et-input" placeholder="سبب التخطي" value={skipReason}

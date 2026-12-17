@@ -5,12 +5,18 @@ import Dashboard from './Dashboard';
 import Reps from './Reps';
 import Seasons from './Seasons';
 import Schedules from './Schedules';
+import Returns from './Returns';
+import Evaluations from './Evaluations';
+import Dues from './Dues';
 
 const TABS = [
   { id: 'today', label: 'لوحة اليوم' },
   { id: 'reps', label: 'المناديب' },
   { id: 'seasons', label: 'المواسم' },
   { id: 'schedules', label: 'المواعيد اليومية' },
+  { id: 'returns', label: 'المرتجعات' },
+  { id: 'evals', label: 'التقييم' },
+  { id: 'dues', label: 'المستحقات' },
 ] as const;
 
 const STATUS_AR: Record<string, string> = {
@@ -86,6 +92,9 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'reps' && <Reps version={version} seasonId={seasonId} seasonName={current?.name ?? null} />}
         {tab === 'seasons' && <Seasons onChanged={bump} />}
         {tab === 'schedules' && <Schedules version={version} seasonId={seasonId} />}
+        {tab === 'returns' && <Returns version={version} seasonId={seasonId} />}
+        {tab === 'evals' && <Evaluations version={version} seasonId={seasonId} />}
+        {tab === 'dues' && <Dues version={version} seasonId={seasonId} />}
       </div>
     </div>
   );
