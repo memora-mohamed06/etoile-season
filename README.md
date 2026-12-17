@@ -125,3 +125,12 @@ VITE_SUPABASE_URL=https://<project>.supabase.co VITE_SUPABASE_ANON_KEY=<anon> np
 المندوب يكتب كوده فيظهر اسمه (عبر `app.rep_lookup` المحمية بـrate limit)، ثم كلمة المرور.
 Supabase Auth يستقبل إيميلًا داخليًا `<code>@reps.etoile.local`، والباسورد مشفَّر عنده.
 المدير يدخل بإيميله الحقيقي من تبويب «إدارة».
+
+## بناء الواجهة
+`app/.env` فيه عنوان المشروع ومفتاح anon (المفتاح ده بيظهر في المتصفح عادي، والحماية كلها في RLS على الداتابيز). البناء:
+
+```
+cd app && npm ci && npm run build && cp dist/index.html dist/app.js dist/app.css ..
+```
+
+لو البناء اتعمل من غير الملف ده، الصفحة بتطلع «التطبيق مش متوصل بقاعدة البيانات».

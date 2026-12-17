@@ -299,6 +299,61 @@ as_user(ids['rep1'])
 check('day closed after all destinations done', one("select work_state from trips where id=%s", (trip,)) == 'day_closed')
 commit()
 
+
+# ---------------------------------------------------------------- M5: returns, evaluation, dues
+as_user(ids['rep1'])
+td2 = day['destinations'][0]['id']
+expect_error('return with no product rejected',
+             lambda: q("select app.record_return(%s,'',2,null,null)", (td2,)), 'product name is required')
+expect_error('return with zero quantity rejected',
+             lambda: q("select app.record_return(%s,'choco',0,null,null)", (td2,)), 'quantity must be positive')
+rid = q("select app.record_return(%s,'choco 70g',3,null,'broken')", (td2,))[0][0]
+check('rep records a return on own destination', rid is not None)
+check('return starts pending', one("select status from returns where id=%s", (rid,)) == 'pending')
+check('return takes the destination place name', one("select place_name from returns where id=%s", (rid,)) is not None)
+cid = str(uuid.uuid4())
+ret1 = q("select app.record_return(%s,'choco',1,null,null,'partial',%s)", (td2, cid))[0][0]
+ret2 = q("select app.record_return(%s,'choco',1,null,null,'partial',%s)", (td2, cid))[0][0]
+check('same client_event_id returns the same return row', ret1 == ret2)
+commit()
+as_user(ids['rep1'])
+expect_error('rep cannot review returns', lambda: q("select app.review_return(%s,'approved',null)", (rid,)), 'not allowed')
+commit()
+
+as_user(ids['mgr'])
+q("select app.review_return(%s,'approved','replaced')", (rid,))
+check('manager approves the return', one("select status from returns where id=%s", (rid,)) == 'approved')
+check('approval stamps the reviewer', one("select approved_by is not null from returns where id=%s", (rid,)) is True)
+commit()
+
+as_user(ids['mgr'])
+q("insert into evaluation_criteria (season_id, code, label_ar, max_score, sort_order) values (%s,'a','A',30,1),(%s,'b','B',40,2),(%s,'c','C',30,3) on conflict do nothing", (season, season, season))
+commit()
+as_user(ids['mgr'])
+crits = q("select id, code from evaluation_criteria where season_id=%s order by sort_order", (season,))
+scores = {str(crits[0][0]): '25', str(crits[1][0]): '38', str(crits[2][0]): '29'}
+total = q("select app.save_evaluation(%s, current_date, %s::jsonb, 'first')", (r1, json.dumps(scores)))[0][0]
+check('evaluation total is computed from the criteria', float(total) == 92.0, str(total))
+check('evaluation row stored', float(one("select total from evaluations where rep_id=%s and eval_date=current_date", (r1,))) == 92.0)
+scores2 = {str(crits[0][0]): '30', str(crits[1][0]): '40', str(crits[2][0]): '30'}
+total2 = q("select app.save_evaluation(%s, current_date, %s::jsonb, 'again')", (r1, json.dumps(scores2)))[0][0]
+check('re-evaluating the same day replaces the score', float(total2) == 100.0)
+check('only one evaluation per rep per day', one("select count(*) from evaluations where rep_id=%s and eval_date=current_date", (r1,)) == 1)
+commit()
+
+as_user(ids['mgr'])
+n = q("select app.compute_dues_all(%s, current_date, current_date)", (season,))[0][0]
+check('dues computed for the season reps', n >= 1, str(n))
+check('dues entry stored for the rep', one("select count(*) from due_entries where rep_id=%s", (r1,)) >= 1)
+summary = q("select app.dues_summary(%s, current_date, current_date)", (season,))[0][0]
+check('dues summary returns one row per rep', isinstance(summary, list) and len(summary) >= 1, str(summary)[:120])
+check('dues summary carries a total field', 'total' in summary[0])
+commit()
+
+as_user(ids['rep1'])
+check('rep sees only their own dues row', len(q("select app.dues_summary(%s, current_date, current_date)", (season,))[0][0]) == 1)
+commit()
+
 print('\n%d passed, %d failed' % (len(PASS), len(FAIL)))
 if FAIL:
     print('FAILED:', FAIL)
