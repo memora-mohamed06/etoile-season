@@ -15,6 +15,7 @@ import Alerts from './Alerts';
 import Users from './Users';
 import Settings from './Settings';
 import PasswordChange from './PasswordChange';
+import Notifications from './Notifications';
 
 const TABS = [
   { id: 'today', label: 'لوحة اليوم' },
@@ -30,6 +31,7 @@ const TABS = [
   { id: 'alerts', label: 'التنبيهات' },
   { id: 'users', label: 'المستخدمون' },
   { id: 'settings', label: 'الإعدادات' },
+  { id: 'notifs', label: 'الإشعارات' },
 ] as const;
 
 const STATUS_AR: Record<string, string> = {
@@ -115,6 +117,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'alerts' && <Alerts version={version} seasonId={seasonId} />}
         {tab === 'users' && <Users version={version} />}
         {tab === 'settings' && <Settings version={version} seasonId={seasonId} />}
+        {tab === 'notifs' && <Notifications version={version} />}
       </div>
     </div>
   );

@@ -17,6 +17,8 @@ export default function Reports({ version = 0, seasonId = null }: { version?: nu
   const [to, setTo] = useState(() => iso(new Date()));
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [repId, setRepId] = useState('');
+  const [reps, setReps] = useState<{ id: string; full_name: string }[]>([]);
 
   async function load() {
     if (!supabase || !seasonId) { setRows([]); return; }
@@ -27,9 +29,19 @@ export default function Reports({ version = 0, seasonId = null }: { version?: nu
 
   useEffect(() => { load(); }, [version, seasonId, from, to]);
 
+  useEffect(() => {
+    (async () => {
+      if (!supabase || !seasonId) { setReps([]); return; }
+      const { data } = await supabase.from('reps').select('id, full_name').eq('season_id', seasonId).order('code');
+      setReps((data as { id: string; full_name: string }[]) ?? []);
+    })();
+  }, [seasonId]);
+
+  const shown = repId ? rows.filter((r) => r.rep_id === repId) : rows;
+
   function exportCsv() {
     const head = ['اليوم', 'المندوب', 'الكود', 'ميعاد الحضور', 'وقت الوصول', 'تأخير (دقيقة)', 'وجهات مخططة', 'وجهات تمت', 'مرتجعات', 'كمية مرتجعة', 'مستحقات'];
-    const lines = [head.join(',')].concat(rows.map((r) => [
+    const lines = [head.join(',')].concat((repId ? rows.filter((r) => r.rep_id === repId) : rows).map((r) => [
       r.work_date, r.full_name, r.code ?? '',
       r.scheduled_at ? r.scheduled_at.slice(0, 5) : '',
       r.arrived_at ? new Date(r.arrived_at).toLocaleTimeString('ar-EG') : '',
@@ -44,7 +56,7 @@ export default function Reports({ version = 0, seasonId = null }: { version?: nu
     URL.revokeObjectURL(a.href);
   }
 
-  const totals = rows.reduce((a, r) => ({
+  const totals = (repId ? rows.filter((r) => r.rep_id === repId) : rows).reduce((a, r) => ({
     late: a.late + (r.late_minutes ?? 0),
     done: a.done + Number(r.destinations_done || 0),
     ret: a.ret + Number(r.returns_count || 0),
@@ -66,6 +78,10 @@ export default function Reports({ version = 0, seasonId = null }: { version?: nu
         <DateField value={from} onChange={setFrom} />
         <label className="et-label" style={{ margin: 0 }}>إلى</label>
         <DateField value={to} onChange={setTo} />
+        <select className="et-input" style={{ maxWidth: 190 }} value={repId} onChange={(e) => setRepId(e.target.value)}>
+          <option value="">كل المناديب</option>
+          {reps.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}
+        </select>
         <span className="et-chip">تأخير {totals.late} د</span>
         <span className="et-chip ok">وجهات {totals.done}</span>
         <span className="et-chip warn">مرتجعات {totals.ret}</span>
@@ -91,7 +107,7 @@ export default function Reports({ version = 0, seasonId = null }: { version?: nu
               </tr>
             </thead>
             <tbody>
-              {rows.map((r, i) => (
+              {shown.map((r, i) => (
                 <tr key={i} style={{ borderBottom: '1px solid var(--line)' }}>
                   <td style={{ padding: 6 }}>{r.work_date}</td>
                   <td style={{ padding: 6 }}>{r.full_name}</td>
@@ -103,7 +119,7 @@ export default function Reports({ version = 0, seasonId = null }: { version?: nu
                   <td style={{ padding: 6 }}>{Number(r.due_total)}</td>
                 </tr>
               ))}
-              {rows.length === 0 && <tr><td colSpan={8} className="et-empty" style={{ padding: 16 }}>مفيش حركة في الفترة دي.</td></tr>}
+              {shown.length === 0 && <tr><td colSpan={8} className="et-empty" style={{ padding: 16 }}>مفيش حركة في الفترة دي.</td></tr>}
             </tbody>
           </table>
         </div>

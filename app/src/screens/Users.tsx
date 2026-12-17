@@ -18,6 +18,7 @@ export default function Users({ version = 0 }: { version?: number }) {
   const [perms, setPerms] = useState<Perm[]>([]);
   const [roleMap, setRoleMap] = useState<Record<string, string[]>>({});
   const [open, setOpen] = useState<string | null>(null);
+  const [q, setQ] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -60,7 +61,11 @@ export default function Users({ version = 0 }: { version?: number }) {
   const effective = (u: User, code: string) =>
     code in u.overrides ? u.overrides[code] : (roleMap[u.role] ?? []).includes(code);
 
-  const byCategory = perms.reduce<Record<string, Perm[]>>((acc, p) => {
+  const filtered = q.trim()
+    ? perms.filter((p) => p.label_ar.includes(q.trim()) || p.code.includes(q.trim()))
+    : perms;
+
+  const byCategory = filtered.reduce<Record<string, Perm[]>>((acc, p) => {
     (acc[p.category] ||= []).push(p); return acc;
   }, {});
 
@@ -95,6 +100,8 @@ export default function Users({ version = 0 }: { version?: number }) {
 
           {open === u.id && (
             <div style={{ marginTop: 8 }}>
+              <input className="et-input" placeholder="ابحث في الصلاحيات" value={q}
+                     onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 8 }} />
               {Object.entries(byCategory).map(([cat, list]) => (
                 <div key={cat} style={{ marginBottom: 8 }}>
                   <div className="et-muted" style={{ fontSize: 12 }}>{cat}</div>

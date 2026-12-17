@@ -45,6 +45,7 @@ export default function RepHome({ profile }: { profile: Profile }) {
   const [skipFor, setSkipFor] = useState<string | null>(null);
   const [skipReason, setSkipReason] = useState('');
   const [reasons, setReasons] = useState<{ id: string; name: string }[]>([]);
+  const [myReturns, setMyReturns] = useState<{ id: string; product_name: string; quantity: number; status: string; place_name: string | null }[]>([]);
   const [retFor, setRetFor] = useState<string | null>(null);
   const [ret, setRet] = useState({ product: '', qty: '1', reason: '', note: '' });
   const [queued, setQueued] = useState(pendingCount());
@@ -102,6 +103,10 @@ export default function RepHome({ profile }: { profile: Profile }) {
       if (!supabase) return;
       const { data } = await supabase.from('return_reasons').select('id, name').eq('is_active', true).order('name');
       setReasons((data as { id: string; name: string }[]) ?? []);
+      const { data: rs } = await supabase.from('returns')
+        .select('id, product_name, quantity, status, place_name')
+        .order('recorded_at', { ascending: false }).limit(10);
+      setMyReturns((rs as { id: string; product_name: string; quantity: number; status: string; place_name: string | null }[]) ?? []);
     })();
   }, []);
 
@@ -131,14 +136,22 @@ export default function RepHome({ profile }: { profile: Profile }) {
     await run(stageName, async () => {
       let lat: number | null = null, lng: number | null = null, acc: number | null = null;
       const wh = day!.warehouse;
+      // Stages inside the warehouse (vehicle in, loading, locking) are recorded with or without a GPS fix.
+      // Departure and the return to the warehouse are location-checked, so they need one.
+      const needsFix = stageName === 'departure' || stageName === 'return_to_warehouse';
       if (wh?.lat && wh?.lng) {
-        const fix = await getFix();
-        lat = fix.lat; lng = fix.lng; acc = fix.accuracy;
-        if (stageName === 'departure') {
-          const d = distanceM(fix.lat, fix.lng, wh.lat, wh.lng);
-          if (d < wh.departure_distance_m) {
-            throw new Error(`لسه قريب من المخزن (${Math.round(d)} متر). لازم تبعد ${wh.departure_distance_m} متر على الأقل.`);
+        try {
+          const fix = await getFix(needsFix ? 15000 : 6000);
+          lat = fix.lat; lng = fix.lng; acc = fix.accuracy;
+          if (stageName === 'departure') {
+            const d = distanceM(fix.lat, fix.lng, wh.lat, wh.lng);
+            if (d < wh.departure_distance_m) {
+              throw new Error(`لسه قريب من المخزن (${Math.round(d)} متر). لازم تبعد ${wh.departure_distance_m} متر على الأقل.`);
+            }
           }
+        } catch (e) {
+          if (needsFix) throw e;
+          // no fix available: keep the stage, it will be marked as recorded without a location
         }
       }
       const r = await call('record_stage', {
@@ -184,6 +197,10 @@ export default function RepHome({ profile }: { profile: Profile }) {
       if (r.error) throw new Error(friendly(r.error));
       setQueued(pendingCount());
       setRetFor(null); setRet({ product: '', qty: '1', reason: '', note: '' });
+      const { data: rs } = await supabase!.from('returns')
+        .select('id, product_name, quantity, status, place_name')
+        .order('recorded_at', { ascending: false }).limit(10);
+      setMyReturns((rs as { id: string; product_name: string; quantity: number; status: string; place_name: string | null }[]) ?? []);
       setInfo('اتسجل المرتجع، ومحتاج موافقة المدير.');
     });
   }
@@ -249,6 +266,22 @@ export default function RepHome({ profile }: { profile: Profile }) {
           )}
 
           {day.visit && !nextStage && <div className="et-note">خلصت كل خطوات اليوم.</div>}
+        </div>
+
+        <div className="et-card">
+          <h2 className="et-h1" style={{ fontSize: 17 }}>مرتجعاتي</h2>
+          {myReturns.length === 0 && <div className="et-empty">مفيش مرتجعات مسجلة.</div>}
+          {myReturns.map((r) => (
+            <div key={r.id} className="et-row" style={{ justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+              <div>
+                <div>{r.product_name} · {Number(r.quantity)}</div>
+                <div className="et-muted">{r.place_name ?? '—'}</div>
+              </div>
+              <span className={`et-chip ${r.status === 'approved' ? 'ok' : r.status === 'rejected' ? 'warn' : ''}`}>
+                {r.status === 'approved' ? 'مقبول' : r.status === 'rejected' ? 'مرفوض' : 'منتظر'}
+              </span>
+            </div>
+          ))}
         </div>
 
         <div className="et-card">
