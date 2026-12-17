@@ -2,6 +2,7 @@
 # Supabase pauses a free project after ~7 days with no activity; this touches it every 3 days.
 name: supabase-keepalive
 on:
+  push:
   schedule:
     - cron: '17 6 */3 * *'
   workflow_dispatch:
