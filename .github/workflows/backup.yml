@@ -1,0 +1,43 @@
+# NOTE (backup): the daily backup for this project runs from the private repository
+# memora-mohamed06/etoile-backup (JSON dump + migrations). This copy is kept for reference
+# and is manual-only so it cannot fail on a schedule without its secrets.
+# Free daily logical backup: pg_dump -> private backup repo (the etoile-backup pattern).
+name: supabase-backup
+on:
+  workflow_dispatch:
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install pg client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -s -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16
+      - name: Dump
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          stamp=$(date -u +%Y-%m-%d)
+          mkdir -p backup
+          pg_dump "$DB_URL" --no-owner --no-privileges -Fc -f "backup/etoile-$stamp.dump"
+          pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=app -f "backup/etoile-$stamp.sql"
+          sha256sum backup/* > backup/checksums.txt
+          ls -lh backup
+      - name: Push to private backup repo
+        env:
+          TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          REPO: ${{ vars.BACKUP_REPO }}
+        run: |
+          set -e
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${REPO}.git" /tmp/backup-repo
+          mkdir -p /tmp/backup-repo/dumps
+          cp backup/* /tmp/backup-repo/dumps/
+          cd /tmp/backup-repo
+          git config user.name "etoile-backup-bot"
+          git config user.email "backup@etoile.local"
+          git add -A
+          git commit -m "backup $(date -u +%Y-%m-%dT%H:%MZ)" || echo "nothing to commit"
+          git push
+          ls -1 dumps | tail -8
