@@ -8,6 +8,8 @@ import Schedules from './Schedules';
 import Returns from './Returns';
 import Evaluations from './Evaluations';
 import Dues from './Dues';
+import Reports from './Reports';
+import Audit from './Audit';
 
 const TABS = [
   { id: 'today', label: 'لوحة اليوم' },
@@ -17,6 +19,8 @@ const TABS = [
   { id: 'returns', label: 'المرتجعات' },
   { id: 'evals', label: 'التقييم' },
   { id: 'dues', label: 'المستحقات' },
+  { id: 'reports', label: 'التقارير' },
+  { id: 'audit', label: 'سجل التدقيق' },
 ] as const;
 
 const STATUS_AR: Record<string, string> = {
@@ -76,7 +80,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
             >
               {seasons.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} — {STATUS_AR[s.status] ?? s.status} ({s.starts_on} ← {s.ends_on})
+                  {s.name} — {STATUS_AR[s.status] ?? s.status} ({'⁦'}{s.starts_on}{'⁩'} ← {'⁦'}{s.ends_on}{'⁩'})
                 </option>
               ))}
             </select>
@@ -95,6 +99,8 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'returns' && <Returns version={version} seasonId={seasonId} />}
         {tab === 'evals' && <Evaluations version={version} seasonId={seasonId} />}
         {tab === 'dues' && <Dues version={version} seasonId={seasonId} />}
+        {tab === 'reports' && <Reports version={version} seasonId={seasonId} />}
+        {tab === 'audit' && <Audit version={version} />}
       </div>
     </div>
   );

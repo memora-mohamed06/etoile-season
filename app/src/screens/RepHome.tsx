@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { getFix, distanceM } from '../geo';
 import { friendly } from '../errors';
+import { call, flush, pendingCount } from '../offline';
 import type { Profile } from '../types';
 
 type Dest = { id: string; seq: number; status: string; name: string; lat: number | null; lng: number | null; radius_m: number };
@@ -44,6 +45,9 @@ export default function RepHome({ profile }: { profile: Profile }) {
   const [reasons, setReasons] = useState<{ id: string; name: string }[]>([]);
   const [retFor, setRetFor] = useState<string | null>(null);
   const [ret, setRet] = useState({ product: '', qty: '1', reason: '', note: '' });
+  const [queued, setQueued] = useState(pendingCount());
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [syncing, setSyncing] = useState(false);
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -53,6 +57,34 @@ export default function RepHome({ profile }: { profile: Profile }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+
+  // Offline queue: keep the counter in step and replay as soon as we are back.
+  useEffect(() => {
+    const onQueue = () => setQueued(pendingCount());
+    const onOnline = async () => {
+      setOnline(true);
+      if (pendingCount() > 0) { setSyncing(true); await flush(); setSyncing(false); onQueue(); await load(); }
+    };
+    const onOffline = () => setOnline(false);
+    window.addEventListener('etoile-queue', onQueue as EventListener);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    if (navigator.onLine && pendingCount() > 0) onOnline();
+    return () => {
+      window.removeEventListener('etoile-queue', onQueue as EventListener);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [load]);
+
+  async function syncNow() {
+    setSyncing(true); setError(null);
+    const r = await flush();
+    setSyncing(false); setQueued(r.left);
+    if (r.sent) setInfo(`اتزامن ${r.sent} عملية.`);
+    if (r.left) setInfo(`لسه ${r.left} عملية مستنية الشبكة.`);
+    await load();
+  }
 
   useEffect(() => {
     (async () => {
@@ -74,12 +106,13 @@ export default function RepHome({ profile }: { profile: Profile }) {
   async function arrive() {
     await run('arrive', async () => {
       const fix = await getFix();
-      const { error } = await supabase!.rpc('record_arrival', {
+      const r = await call('record_arrival', {
         p_warehouse_id: day!.warehouse!.id, p_lat: fix.lat, p_lng: fix.lng,
         p_accuracy: fix.accuracy, p_device_time: fix.at.toISOString(), p_client_event_id: crypto.randomUUID(),
-      });
-      if (error) throw new Error(friendly(error.message));
-      setInfo('اتسجل وصولك المخزن.');
+      }, 'تسجيل الوصول');
+      if (r.error) throw new Error(friendly(r.error));
+      setInfo(r.queued ? 'مفيش شبكة: اتسجل وصولك على الموبايل وهيتزامن أول ما النت يرجع.' : 'اتسجل وصولك المخزن.');
+      setQueued(pendingCount());
     });
   }
 
@@ -97,32 +130,34 @@ export default function RepHome({ profile }: { profile: Profile }) {
           }
         }
       }
-      const { error } = await supabase!.rpc('record_stage', {
+      const r = await call('record_stage', {
         p_trip_id: day!.trip!.id, p_stage: stageName, p_lat: lat, p_lng: lng,
         p_accuracy: acc, p_device_time: new Date().toISOString(), p_client_event_id: crypto.randomUUID(), p_note: null,
-      });
-      if (error) throw new Error(friendly(error.message));
-      setInfo(`اتسجل: ${STAGE_AR[stageName] ?? stageName}`);
+      }, STAGE_AR[stageName] ?? stageName);
+      if (r.error) throw new Error(friendly(r.error));
+      setInfo(r.queued ? 'مفيش شبكة: الخطوة اتسجلت على الموبايل وهتتزامن.' : `اتسجل: ${STAGE_AR[stageName] ?? stageName}`);
+      setQueued(pendingCount());
     });
   }
 
   async function arrived(dest: Dest) {
     await run(dest.id, async () => {
       const fix = await getFix();
-      const { error } = await supabase!.rpc('record_destination_arrival', {
+      const r = await call('record_destination_arrival', {
         p_trip_destination_id: dest.id, p_lat: fix.lat, p_lng: fix.lng,
         p_accuracy: fix.accuracy, p_device_time: fix.at.toISOString(),
-      });
-      if (error) throw new Error(friendly(error.message));
-      setInfo(`اتسجل وصولك ${dest.name}.`);
+      }, `وصول ${dest.name}`);
+      if (r.error) throw new Error(friendly(r.error));
+      setInfo(r.queued ? 'مفيش شبكة: وصول الوجهة اتسجل على الموبايل.' : `اتسجل وصولك ${dest.name}.`);
+      setQueued(pendingCount());
     });
   }
 
   async function skip() {
     if (!skipFor || !skipReason.trim()) { setError('اكتب سبب التخطي.'); return; }
     await run('skip', async () => {
-      const { error } = await supabase!.rpc('skip_destination', { p_trip_destination: skipFor, p_reason: skipReason.trim() });
-      if (error) throw new Error(friendly(error.message));
+      const r = await call('skip_destination', { p_trip_destination: skipFor, p_reason: skipReason.trim() }, 'تخطي وجهة');
+      if (r.error) throw new Error(friendly(r.error));
       setSkipFor(null); setSkipReason(''); setInfo('اتسجل تخطي الوجهة بالسبب.');
     });
   }
@@ -130,12 +165,13 @@ export default function RepHome({ profile }: { profile: Profile }) {
   async function saveReturn(dest: Dest) {
     if (!ret.product.trim()) { setError('اكتب اسم الصنف.'); return; }
     await run(`ret-${dest.id}`, async () => {
-      const { error } = await supabase!.rpc('record_return', {
+      const r = await call('record_return', {
         p_trip_destination: dest.id, p_product: ret.product.trim(), p_qty: Number(ret.qty || 1),
         p_reason: ret.reason || null, p_note: ret.note.trim() || null, p_return_type: 'partial',
         p_client_event_id: crypto.randomUUID(),
-      });
-      if (error) throw new Error(friendly(error.message));
+      }, `مرتجع ${ret.product.trim()}`);
+      if (r.error) throw new Error(friendly(r.error));
+      setQueued(pendingCount());
       setRetFor(null); setRet({ product: '', qty: '1', reason: '', note: '' });
       setInfo('اتسجل المرتجع، ومحتاج موافقة المدير.');
     });
@@ -157,7 +193,13 @@ export default function RepHome({ profile }: { profile: Profile }) {
         <div className="et-card">
           <h1 className="et-h1">{day.rep.full_name}</h1>
           <p className="et-sub">كود {day.rep.code ?? '—'} · {day.season?.name ?? '—'}</p>
-          <div className="et-row" style={{ marginTop: 10, gap: 6 }}>
+          <div className="et-row" style={{ marginTop: 10, gap: 6, flexWrap: 'wrap' }}>
+            <span className={`et-chip ${online ? 'ok' : 'warn'}`}>{online ? 'متصل' : 'مفيش شبكة'}</span>
+            {queued > 0 && (
+              <button className="et-chip warn" onClick={syncNow} disabled={syncing || !online} style={{ cursor: 'pointer' }}>
+                {syncing ? 'بيتزامن…' : `${queued} عملية مستنية المزامنة`}
+              </button>
+            )}
             <span className={`et-chip ${state === 'day_closed' ? '' : 'ok'}`}>{STATE_AR[state] ?? state}</span>
             <span className="et-chip">وجهات {day.destinations.length}/{day.rep.max_destinations}</span>
             <span className="et-chip">مرتجعات {day.returns_count}</span>

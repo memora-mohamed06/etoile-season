@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { friendly } from '../errors';
+import DateField from '../DateField';
 
 type Row = {
   rep_id: string; full_name: string; code: string | null; days: number;
@@ -51,9 +52,9 @@ export default function Dues({ version = 0, seasonId = null }: { version?: numbe
 
       <div className="et-row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         <label className="et-label" style={{ margin: 0 }}>من</label>
-        <input className="et-input" type="date" value={from} onChange={(e) => setFrom(e.target.value)} style={{ maxWidth: 170 }} />
+        <DateField value={from} onChange={setFrom} />
         <label className="et-label" style={{ margin: 0 }}>إلى</label>
-        <input className="et-input" type="date" value={to} onChange={(e) => setTo(e.target.value)} style={{ maxWidth: 170 }} />
+        <DateField value={to} onChange={setTo} />
         <button className="et-btn" disabled={busy || !seasonId} onClick={compute}>
           {busy ? 'بيتحسب…' : 'احسب المستحقات'}
         </button>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { friendly } from '../errors';
+import DateField from '../DateField';
 
 type Crit = { id: string; code: string; label_ar: string; max_score: number; sort_order: number };
 type Rep = { id: string; full_name: string; code: string | null };
@@ -16,6 +17,7 @@ export default function Evaluations({ version = 0, seasonId = null }: { version?
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<number | null>(null);
+  const [attendance, setAttendance] = useState<{ late: number | null; scheduled: string | null; arrived: boolean } | null>(null);
 
   async function load() {
     if (!supabase || !seasonId) { setCriteria([]); setReps([]); setEvals([]); return; }
@@ -49,6 +51,24 @@ export default function Evaluations({ version = 0, seasonId = null }: { version?
     })();
   }, [repId, day]);
 
+  // The attendance criterion is read from that day's own schedule, not from a fixed shift.
+  useEffect(() => {
+    (async () => {
+      if (!supabase || !repId || !day) { setAttendance(null); return; }
+      const { data: v } = await supabase.from('warehouse_visits')
+        .select('late_minutes, arrived_at').eq('rep_id', repId).eq('work_date', day).limit(1);
+      const { data: s } = await supabase.from('daily_schedules')
+        .select('required_arrival_at').eq('rep_id', repId).eq('work_date', day).limit(1);
+      const visit = (v as { late_minutes: number | null; arrived_at: string }[])?.[0];
+      const sch = (s as { required_arrival_at: string }[])?.[0];
+      setAttendance({
+        late: visit ? Number(visit.late_minutes ?? 0) : null,
+        scheduled: sch ? sch.required_arrival_at.slice(0, 5) : null,
+        arrived: Boolean(visit),
+      });
+    })();
+  }, [repId, day]);
+
   async function save() {
     if (!supabase || !repId) return;
     setError(null); setSaved(null);
@@ -58,6 +78,16 @@ export default function Evaluations({ version = 0, seasonId = null }: { version?
     if (error) { setError(friendly(error.message)); return; }
     setSaved(Number(data));
     await load();
+  }
+
+  // Suggested attendance score, derived from that day's schedule and the recorded arrival.
+  // It is only a suggestion: the manager clicks to apply it and can still change it.
+  function suggestFor(c: Crit): number | null {
+    if (c.code !== 'attendance' || !attendance || !attendance.arrived || !attendance.scheduled) return null;
+    const max = Number(c.max_score);
+    const late = attendance.late ?? 0;
+    if (late <= 0) return max;
+    return Math.max(0, Math.round(max * (1 - Math.min(1, late / 60))));
   }
 
   const total = criteria.reduce((a, c) => a + Number(scores[c.id] || 0), 0);
@@ -77,17 +107,34 @@ export default function Evaluations({ version = 0, seasonId = null }: { version?
               <select className="et-input" value={repId} onChange={(e) => setRepId(e.target.value)} style={{ maxWidth: 220 }}>
                 {reps.map((r) => <option key={r.id} value={r.id}>{r.full_name}</option>)}
               </select>
-              <input className="et-input" type="date" value={day} onChange={(e) => setDay(e.target.value)} style={{ maxWidth: 180 }} />
+              <DateField value={day} onChange={setDay} />
             </div>
 
             <div style={{ marginTop: 10 }}>
               {criteria.map((c) => (
                 <div key={c.id} className="et-row" style={{ justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid var(--line)' }}>
-                  <div style={{ flex: '1 1 160px' }}>{c.label_ar}</div>
+                  <div style={{ flex: '1 1 160px' }}>
+                    {c.label_ar}
+                    {c.code === 'attendance' && (
+                      <div className="et-muted" style={{ fontSize: 12 }}>
+                        {!attendance ? 'بيانات اليوم لسه ما وصلتش'
+                          : !attendance.scheduled ? 'المدير لسه محددش ميعاد اليوم'
+                          : !attendance.arrived ? `الميعاد ${attendance.scheduled} · لسه ما سجلش وصول`
+                          : attendance.late && attendance.late > 0 ? `الميعاد ${attendance.scheduled} · تأخير ${attendance.late} دقيقة`
+                          : `الميعاد ${attendance.scheduled} · وصل في الميعاد`}
+                      </div>
+                    )}
+                  </div>
                   <div className="et-row" style={{ gap: 6 }}>
                     <input className="et-input" type="number" min={0} max={Number(c.max_score)} style={{ maxWidth: 90 }}
                            value={scores[c.id] ?? ''} onChange={(e) => setScores({ ...scores, [c.id]: e.target.value })} />
                     <span className="et-muted">/ {Number(c.max_score)}</span>
+                    {suggestFor(c) !== null && (
+                      <button className="et-btn-ghost" style={{ fontSize: 12 }}
+                              onClick={() => setScores({ ...scores, [c.id]: String(suggestFor(c)) })}>
+                        مقترح {suggestFor(c)}
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}

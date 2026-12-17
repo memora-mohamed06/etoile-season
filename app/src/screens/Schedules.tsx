@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import type { Rep, Schedule, Season } from '../types';
+import DateField from '../DateField';
 
 export default function Schedules({ version = 0, seasonId = null }: { version?: number; seasonId?: string | null }) {
   const [season, setSeason] = useState<Season | null>(null);
@@ -46,7 +47,7 @@ export default function Schedules({ version = 0, seasonId = null }: { version?: 
       <h1 className="et-h1">المواعيد اليومية</h1>
       <p className="et-sub">ميعاد الحضور بيتحدد لكل مندوب كل يوم على حدة. التأخير والتقييم والتنبيهات كلهم بيقروا من هنا.</p>
       <label className="et-label">اليوم</label>
-      <input className="et-input" type="date" value={day} onChange={(e) => setDay(e.target.value)} style={{ maxWidth: 220 }} />
+      <DateField value={day} onChange={setDay} />
       {error && <div className="et-err">{error}</div>}
       {!season && <div className="et-empty">اختار موسم من فوق.</div>}
       <div style={{ marginTop: 12 }}>

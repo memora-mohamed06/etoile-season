@@ -28,17 +28,17 @@ returns jsonb language sql stable security definer set search_path = public, pg_
 create or replace function app.audit_page(p_limit int default 100, p_action text default null)
 returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(jsonb_agg(jsonb_build_object(
-    'id', a.id, 'action', a.action, 'entity', a.entity, 'entity_id', a.entity_id,
-    'actor_id', a.actor_id, 'actor_name', u.display_name, 'reason', a.reason,
-    'created_at', a.created_at, 'hash', a.hash
-  ) order by a.created_at desc), '[]'::jsonb)
+    'id', a.id, 'action', a.action, 'table_name', a.table_name, 'record_id', a.record_id,
+    'actor_id', a.actor_user_id, 'actor_name', u.display_name, 'actor_role', a.actor_role,
+    'reason', a.reason, 'occurred_at', a.occurred_at, 'hash', a.hash
+  ) order by a.occurred_at desc), '[]'::jsonb)
   from (
     select * from audit_log
      where app.has_perm('audit.view')
        and (p_action is null or action = p_action)
-     order by created_at desc limit greatest(1, least(coalesce(p_limit,100), 500))
+     order by occurred_at desc limit greatest(1, least(coalesce(p_limit,100), 500))
   ) a
-  left join users u on u.id = a.actor_id $$;
+  left join users u on u.id = a.actor_user_id $$;
 
 create or replace function public.report_range(p_season uuid, p_from date, p_to date)
 returns jsonb language sql as $$ select app.report_range(p_season, p_from, p_to) $$;
