@@ -1,0 +1,50 @@
+# Builds a debug APK on every push to main and attaches it to a GitHub Release.
+# No Play account and no signing key needed: it is a debug build for field trial.
+name: android
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - name: Build the web app
+        working-directory: app
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          npm ci
+          npm run build
+      - name: Sync into the Android project
+        working-directory: app
+        run: npx cap sync android
+      - name: Build the debug APK
+        working-directory: app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+      - name: Name the file
+        run: cp app/android/app/build/outputs/apk/debug/app-debug.apk etoile-season.apk
+      - name: Publish to a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: إيتوال — نسخة تجربة ${{ github.run_number }}
+          body: نسخة تجريبية للتحقق من التتبع في الخلفية.
+          files: etoile-season.apk
