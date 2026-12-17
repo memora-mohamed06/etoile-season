@@ -39,3 +39,4 @@ input,select,textarea{font-family:inherit;font-size:inherit}
 .et-chip.warn{background:#fdf4e2;border-color:#f0d9a8;color:var(--amber)}
 .et-empty{text-align:center;padding:28px 12px;color:var(--muted)}
 @media(min-width:760px){ .et-wrap{padding:24px} .et-grid{grid-template-columns:1fr 1fr} }
+.et-ok{background:#e9f7ee;border:1px solid #bfe3cb;color:#1c7a3d;border-radius:10px;padding:10px 12px;margin-top:12px;font-size:14px}

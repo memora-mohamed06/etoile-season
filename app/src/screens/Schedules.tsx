@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import type { Rep, Schedule, Season } from '../types';
 
-export default function Schedules({ version = 0 }: { version?: number }) {
+export default function Schedules({ version = 0, seasonId = null }: { version?: number; seasonId?: string | null }) {
   const [season, setSeason] = useState<Season | null>(null);
   const [reps, setReps] = useState<Rep[]>([]);
   const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
@@ -14,7 +14,8 @@ export default function Schedules({ version = 0 }: { version?: number }) {
 
   async function load() {
     if (!supabase) return;
-    const { data: seasons } = await supabase.from('seasons').select('*').eq('status', 'active').limit(1);
+    if (!seasonId) { setSeason(null); setReps([]); setRows([]); return; }
+    const { data: seasons } = await supabase.from('seasons').select('*').eq('id', seasonId).limit(1);
     const s = (seasons?.[0] as Season) ?? null;
     setSeason(s);
     if (!s) return;
@@ -27,7 +28,7 @@ export default function Schedules({ version = 0 }: { version?: number }) {
     list.forEach((r) => { t[r.rep_id] = r.required_arrival_at?.slice(0, 5) ?? ''; g[r.rep_id] = String(r.grace_minutes); });
     setTimes(t); setGrace(g);
   }
-  useEffect(() => { load(); }, [day, version]);
+  useEffect(() => { load(); }, [day, version, seasonId]);
 
   async function save(repId: string) {
     setError(null); setSaved(null);
@@ -47,7 +48,7 @@ export default function Schedules({ version = 0 }: { version?: number }) {
       <label className="et-label">اليوم</label>
       <input className="et-input" type="date" value={day} onChange={(e) => setDay(e.target.value)} style={{ maxWidth: 220 }} />
       {error && <div className="et-err">{error}</div>}
-      {!season && <div className="et-empty">مفيش موسم نشط.</div>}
+      {!season && <div className="et-empty">اختار موسم من فوق.</div>}
       <div style={{ marginTop: 12 }}>
         {reps.map((r) => {
           const has = rows.some((s) => s.rep_id === r.id);

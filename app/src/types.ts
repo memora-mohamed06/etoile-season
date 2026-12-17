@@ -20,3 +20,7 @@ export type Schedule = {
   id: string; rep_id: string; work_date: string; required_arrival_at: string;
   required_departure_at: string | null; grace_minutes: number; note: string | null;
 };
+
+export type Warehouse = {
+  id: string; name: string; code: string | null;
+};
