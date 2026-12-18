@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../supabase';
@@ -76,6 +76,7 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
   const [routeBusy, setRouteBusy] = useState(false);
   const [stamp, setStamp] = useState<string | null>(null);
   const [auto, setAuto] = useState(true);
+  const [mapReady, setMapReady] = useState(0);
 
   const boxRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -100,18 +101,24 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
     return () => window.clearInterval(id);
   }, [auto, seasonId, version]);
 
-  // إنشاء الخريطة مرة واحدة
-  useEffect(() => {
-    if (!boxRef.current || mapRef.current) return;
-    const map = L.map(boxRef.current, { zoomControl: true, attributionControl: true }).setView([30.0444, 31.2357], 11);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '© OpenStreetMap',
-    }).addTo(map);
-    layerRef.current = L.layerGroup().addTo(map);
-    routeRef.current = L.layerGroup().addTo(map);
-    mapRef.current = map;
-    return () => { map.remove(); mapRef.current = null; };
+  // الخريطة بتتعمل أول ما الحاوية تظهر فعلًا (الشاشة بترسم مؤشر التحميل قبل البيانات)
+  const attachMap = useCallback((node: HTMLDivElement | null) => {
+    boxRef.current = node;
+    if (node && !mapRef.current) {
+      const map = L.map(node, { zoomControl: true, attributionControl: true }).setView([30.0444, 31.2357], 11);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© OpenStreetMap',
+      }).addTo(map);
+      layerRef.current = L.layerGroup().addTo(map);
+      routeRef.current = L.layerGroup().addTo(map);
+      mapRef.current = map;
+      didFit.current = false;
+      window.setTimeout(() => { map.invalidateSize(); setMapReady((n) => n + 1); }, 60);
+    } else if (!node && mapRef.current) {
+      mapRef.current.remove();
+      mapRef.current = null; layerRef.current = null; routeRef.current = null;
+    }
   }, []);
 
   // رسم العلامات
@@ -161,7 +168,8 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
       map.fitBounds(L.latLngBounds(bounds).pad(0.25), { maxZoom: 15 });
       didFit.current = true;
     }
-  }, [data]);
+    map.invalidateSize();
+  }, [data, mapReady]);
 
   // خط السير للمندوب المختار
   useEffect(() => {
@@ -231,7 +239,7 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
       )}
 
       <div className="et-card" style={{ padding: 0, overflow: 'hidden', marginBottom: 12 }}>
-        <div ref={boxRef} style={{ height: 460, width: '100%', direction: 'ltr' }} />
+        <div ref={attachMap} style={{ height: 460, width: '100%', direction: 'ltr' }} />
       </div>
 
       <div className="et-card">
