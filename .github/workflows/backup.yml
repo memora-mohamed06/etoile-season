@@ -33,6 +33,7 @@ jobs:
           set -e
           FILE=$(ls etoile-*.dump | head -1)
           TABLES=$(pg_restore -l "$FILE" | grep -c "TABLE DATA" || true)
+          PUBLIC_TABLES=$(pg_restore -l "$FILE" | grep "TABLE DATA public " | grep -c "TABLE DATA" || true)
           FUNCS=$(pg_restore -l "$FILE" | grep -c "FUNCTION " || true)
           POLICIES=$(pg_restore -l "$FILE" | grep -c "POLICY " || true)
           SHA=$(sha256sum "$FILE" | cut -d' ' -f1)
@@ -44,12 +45,14 @@ jobs:
             echo "|---|---|"
             echo "| الملف | \`$FILE\` |"
             echo "| الحجم | $(du -h "$FILE" | cut -f1) ($SIZE بايت) |"
-            echo "| جداول فيها بيانات | $TABLES |"
+            echo "| جداول فيها بيانات (كل السكيما) | $TABLES |"
+            echo "| جداول النظام (public) | $PUBLIC_TABLES |"
             echo "| دوال | $FUNCS |"
             echo "| سياسات صلاحيات | $POLICIES |"
             echo "| SHA256 | \`$SHA\` |"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "VERIFY tables=$TABLES functions=$FUNCS policies=$POLICIES size=$SIZE"
+          echo "VERIFY tables=$TABLES public=$PUBLIC_TABLES functions=$FUNCS policies=$POLICIES size=$SIZE"
+          if [ "$PUBLIC_TABLES" -lt 25 ]; then echo "جداول public أقل من المتوقع: $PUBLIC_TABLES"; exit 1; fi
           if [ "$TABLES" -lt 25 ]; then echo "عدد الجداول أقل من المتوقع — النسخة ناقصة"; exit 1; fi
           if [ "$SIZE" -lt 20000 ]; then echo "حجم الملف صغير بشكل مش طبيعي"; exit 1; fi
       - name: Keep the dump
