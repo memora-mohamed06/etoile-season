@@ -11,6 +11,7 @@ import Returns from './Returns';
 import Evaluations from './Evaluations';
 import Dues from './Dues';
 import Reports from './Reports';
+import Analytics from './Analytics';
 import Audit from './Audit';
 import Assistant from './Assistant';
 import Alerts from './Alerts';
@@ -30,6 +31,7 @@ const TABS = [
   { id: 'evals', label: 'التقييم' },
   { id: 'dues', label: 'المستحقات' },
   { id: 'reports', label: 'التقارير' },
+  { id: 'analytics', label: 'التحليلات' },
   { id: 'audit', label: 'سجل التدقيق' },
   { id: 'assistant', label: 'المساعد' },
   { id: 'alerts', label: 'التنبيهات' },
@@ -118,6 +120,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'evals' && <Evaluations version={version} seasonId={seasonId} />}
         {tab === 'dues' && <Dues version={version} seasonId={seasonId} />}
         {tab === 'reports' && <Reports version={version} seasonId={seasonId} />}
+        {tab === 'analytics' && <Analytics version={version} seasonId={seasonId} />}
         {tab === 'audit' && <Audit version={version} />}
         {tab === 'assistant' && <Assistant seasonId={seasonId} />}
         {tab === 'alerts' && <Alerts version={version} seasonId={seasonId} />}
