@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import L from 'leaflet';
+import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../supabase';
 import { friendly } from '../errors';
@@ -105,7 +105,13 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
   const attachMap = useCallback((node: HTMLDivElement | null) => {
     boxRef.current = node;
     if (node && !mapRef.current) {
-      const map = L.map(node, { zoomControl: true, attributionControl: true }).setView([30.0444, 31.2357], 11);
+      let map: L.Map;
+      try {
+        map = L.map(node, { zoomControl: true, attributionControl: true }).setView([30.0444, 31.2357], 11);
+      } catch (e) {
+        setError('الخريطة مش قادرة تبدأ في المتصفح ده: ' + (e instanceof Error ? e.message : String(e)));
+        return;
+      }
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '© OpenStreetMap',
