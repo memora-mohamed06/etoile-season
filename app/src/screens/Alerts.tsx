@@ -14,6 +14,18 @@ const TYPE_AR: Record<string, string> = {
   no_arrival: 'لم يسجل وصول',
   return_pending: 'مرتجعات منتظرة',
   long_stop: 'وقفة طويلة',
+  late_vehicle_in: 'تأخر دخول العربية',
+  late_loading: 'تأخر التحميل',
+  departure_incomplete: 'مغادرة قبل استكمال الإجراءات',
+  no_destination_arrival: 'وجهة اتأخرت',
+  gps_lost: 'فقدان إشارة GPS',
+  location_off: 'مفيش نقاط موقع',
+  clock_skew: 'فرق ساعة الجهاز',
+  mock_location: 'موقع مشبوه',
+  high_returns: 'مرتجعات عالية',
+  destination_count_violation: 'عدد وجهات أكبر من الحد',
+  concurrent_login: 'دخول من أكثر من جهاز',
+  no_sync: 'مزامنة متأخرة',
 };
 const SEV_AR: Record<string, string> = { info: 'معلومة', warning: 'تحذير', critical: 'خطر' };
 
