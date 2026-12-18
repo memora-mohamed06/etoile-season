@@ -1,10 +1,10 @@
-# النشر بملف واحد: upload.tar.gz في جذر الريبو، والووركفلو ده بيفكّه على الشجرة
-# ويحذف الأرشيف ويعمل كوميت. بيقعد في الريبو عشان كل رفعة تبقى ملف واحد بس.
+# النشر بملف واحد: أي ملف اسمه upload.tar*.gz في جذر الريبو بيتفكّ على الشجرة،
+# والأرشيف بيتحذف، والنتيجة بتتكوميت. (بيتحمّل اسم زي upload.tar (1).gz من صفحة الرفع).
 name: unpack
 on:
   push:
     paths:
-      - 'upload.tar.gz'
+      - 'upload.tar*'
   workflow_dispatch:
 permissions:
   contents: write
@@ -16,9 +16,11 @@ jobs:
       - name: Extract archive over the tree
         run: |
           set -e
-          tar -xzf upload.tar.gz -C .
-          rm -f upload.tar.gz
-          # ملف الووركفلو لو اترفع من صفحة الرفع بيتحط في الجذر — نشيله
+          FILE=$(ls -1 upload.tar* 2>/dev/null | head -1)
+          if [ -z "$FILE" ]; then echo "مفيش ملف رفع في الجذر — مفيش حاجة تتعمل"; exit 0; fi
+          echo "extracting: $FILE"
+          tar -xzf "$FILE" -C .
+          rm -f upload.tar*
           rm -f unpack.yml
           ls -la | head -20
       - name: Commit and push
@@ -28,5 +30,5 @@ jobs:
           git config user.email "deploy@etoile.local"
           git add -A
           if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
-          git commit -m "deploy: unpack upload.tar.gz"
+          git commit -m "deploy: unpack upload"
           git push
