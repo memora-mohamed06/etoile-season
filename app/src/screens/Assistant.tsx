@@ -17,6 +17,15 @@ type Entry = {
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
+const ALERT_AR: Record<string, string> = {
+  late_arrival: 'وصول متأخر', no_arrival: 'لم يسجل وصول', return_pending: 'مرتجعات منتظرة',
+  long_stop: 'وقفة طويلة', late_vehicle_in: 'تأخر دخول العربية', late_loading: 'تأخر التحميل',
+  departure_incomplete: 'مغادرة قبل استكمال الإجراءات', no_destination_arrival: 'وجهة اتأخرت',
+  gps_lost: 'فقدان إشارة GPS', location_off: 'مفيش نقاط موقع', clock_skew: 'فرق ساعة الجهاز',
+  mock_location: 'موقع مشبوه', high_returns: 'مرتجعات عالية', destination_count_violation: 'عدد وجهات أكبر من الحد',
+  concurrent_login: 'دخول من أكثر من جهاز', no_sync: 'مزامنة متأخرة',
+};
+
 export default function Assistant({ seasonId = null }: { seasonId?: string | null }) {
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -257,7 +266,7 @@ export default function Assistant({ seasonId = null }: { seasonId?: string | nul
         const counts = new Map<string, number>();
         for (const r of rows) counts.set(r.type, (counts.get(r.type) ?? 0) + 1);
         const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
-        return { title: 'المشكلات المتكررة', lines: top.map(([t, c]) => `• ${t} · ${c} تنبيه`) };
+        return { title: 'المشكلات المتكررة', lines: top.map(([t, c]) => `• ${ALERT_AR[t] ?? t} · ${c} تنبيه`) };
       },
     },
   ];
