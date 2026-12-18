@@ -11,8 +11,7 @@ CREATE OR REPLACE FUNCTION app.telegram_config()
 AS $function$
   select
     (select decrypted_secret from vault.decrypted_secrets where name = 'telegram_bot_token' limit 1),
-    (select decrypted_secret from vault.decrypted_secrets where name = 'telegram_chat_id' limit 1) $function$
-
+    (select decrypted_secret from vault.decrypted_secrets where name = 'telegram_chat_id' limit 1) $function$;
 
 CREATE OR REPLACE FUNCTION app.notify_telegram()
  RETURNS integer
@@ -49,8 +48,7 @@ begin
     n := n + 1;
   end loop;
   return n;
-end $function$
-
+end $function$;
 
 -- الجدولة: pg_cron + pg_net. لو الامتدادين مش موجودين، السطر ده بيتخطى بهدوء
 -- والتنبيهات تفضل تتجمع لحد ما حد يشغّل الدالة يدويًا.

@@ -43,8 +43,7 @@ begin
     end;
   end if;
   return v_chat;
-end $function$
-
+end $function$;
 
 do $$
 begin
