@@ -18,6 +18,8 @@ jobs:
           set -e
           tar -xzf upload.tar.gz -C .
           rm -f upload.tar.gz
+          # ملف الووركفلو لو اترفع من صفحة الرفع بيتحط في الجذر — نشيله
+          rm -f unpack.yml
           ls -la | head -20
       - name: Commit and push
         run: |
