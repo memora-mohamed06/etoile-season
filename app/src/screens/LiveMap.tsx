@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { supabase } from '../supabase';
@@ -101,17 +101,14 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
     return () => window.clearInterval(id);
   }, [auto, seasonId, version]);
 
-  // الخريطة بتتعمل أول ما الحاوية تظهر فعلًا (الشاشة بترسم مؤشر التحميل قبل البيانات)
-  const attachMap = useCallback((node: HTMLDivElement | null) => {
-    boxRef.current = node;
-    if (node && !mapRef.current) {
-      let map: L.Map;
-      try {
-        map = L.map(node, { zoomControl: true, attributionControl: true }).setView([30.0444, 31.2357], 11);
-      } catch (e) {
-        setError('الخريطة مش قادرة تبدأ في المتصفح ده: ' + (e instanceof Error ? e.message : String(e)));
-        return;
-      }
+  // الخريطة بتتعمل أول ما البيانات توصل والحاوية تبقى في الصفحة
+  useEffect(() => {
+    const node = boxRef.current;
+    const w = window as unknown as { __mapInit?: number; __mapErr?: string };
+    if (!node) { w.__mapErr = 'no-node'; return; }
+    if (mapRef.current) { mapRef.current.invalidateSize(); return; }
+    try {
+      const map = L.map(node, { zoomControl: true, attributionControl: true }).setView([30.0444, 31.2357], 11);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution: '© OpenStreetMap',
@@ -120,12 +117,13 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
       routeRef.current = L.layerGroup().addTo(map);
       mapRef.current = map;
       didFit.current = false;
-      window.setTimeout(() => { map.invalidateSize(); setMapReady((n) => n + 1); }, 60);
-    } else if (!node && mapRef.current) {
-      mapRef.current.remove();
-      mapRef.current = null; layerRef.current = null; routeRef.current = null;
+      w.__mapInit = (w.__mapInit ?? 0) + 1;
+      window.setTimeout(() => { map.invalidateSize(); setMapReady((n) => n + 1); }, 80);
+    } catch (e) {
+      w.__mapErr = e instanceof Error ? e.message : String(e);
+      setError('الخريطة مش قادرة تبدأ في المتصفح ده: ' + w.__mapErr);
     }
-  }, []);
+  }, [data]);
 
   // رسم العلامات
   useEffect(() => {
@@ -245,7 +243,7 @@ export default function LiveMap({ version = 0, seasonId = null }: { version?: nu
       )}
 
       <div className="et-card" style={{ padding: 0, overflow: 'hidden', marginBottom: 12 }}>
-        <div ref={attachMap} style={{ height: 460, width: '100%', direction: 'ltr' }} />
+        <div ref={boxRef} style={{ height: 460, width: '100%', direction: 'ltr' }} />
       </div>
 
       <div className="et-card">
