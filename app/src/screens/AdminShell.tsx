@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import type { Profile, Season } from '../types';
 import Dashboard from './Dashboard';
+import LiveMap from './LiveMap';
+import WarehouseControl from './WarehouseControl';
 import Reps from './Reps';
 import Seasons from './Seasons';
 import Schedules from './Schedules';
@@ -19,6 +21,8 @@ import Notifications from './Notifications';
 
 const TABS = [
   { id: 'today', label: 'لوحة اليوم' },
+  { id: 'map', label: 'الخريطة' },
+  { id: 'warehouses', label: 'مركز المخازن' },
   { id: 'reps', label: 'المناديب' },
   { id: 'seasons', label: 'المواسم' },
   { id: 'schedules', label: 'المواعيد اليومية' },
@@ -105,6 +109,8 @@ export default function AdminShell({ profile }: { profile: Profile }) {
 
       <div className="et-wrap">
         {tab === 'today' && <Dashboard version={version} seasonId={seasonId} />}
+        {tab === 'map' && <LiveMap version={version} seasonId={seasonId} />}
+        {tab === 'warehouses' && <WarehouseControl version={version} seasonId={seasonId} />}
         {tab === 'reps' && <Reps version={version} seasonId={seasonId} seasonName={current?.name ?? null} />}
         {tab === 'seasons' && <Seasons onChanged={bump} />}
         {tab === 'schedules' && <Schedules version={version} seasonId={seasonId} />}
