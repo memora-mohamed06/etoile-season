@@ -12,7 +12,7 @@ type Entry = {
   id: string;
   keywords: string[];
   label: string;
-  run: (seasonId: string) => Promise<Answer>;
+  run: (seasonId: string, text: string) => Promise<Answer>;
 };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -113,6 +113,153 @@ export default function Assistant({ seasonId = null }: { seasonId?: string | nul
         };
       },
     },
+    {
+      id: 'top_rep',
+      keywords: ['أفضل', 'احسن', 'أحسن', 'الاول'],
+      label: 'أفضل مندوب',
+      run: async (s) => {
+        const { data, error } = await supabase!.rpc('report_ranking', { p_season: s });
+        if (error) throw new Error(friendly(error.message));
+        const rows = (data as { rank: number; full_name: string; avg_evaluation: number | null; destinations_done: number; returns_qty: number }[]) ?? [];
+        if (rows.length === 0) return { title: 'أفضل مندوب', lines: ['مفيش مناديب في الموسم ده.'] };
+        const top = rows.slice(0, 5);
+        return {
+          title: 'أفضل مندوب',
+          lines: [
+            rows[0].avg_evaluation === null
+              ? `${rows[0].full_name} في المقدمة، لكن لسه مفيش تقييمات مسجلة — الترتيب هنا بالوجهات المنجزة.`
+              : `${rows[0].full_name} الأول بمتوسط تقييم ${rows[0].avg_evaluation} من ١٠٠.`,
+            ...top.map((r) => `• ${r.rank}. ${r.full_name} · تقييم ${r.avg_evaluation ?? '—'} · وجهات ${r.destinations_done} · مرتجعات ${r.returns_qty}`),
+          ],
+        };
+      },
+    },
+    {
+      id: 'lowest_evals',
+      keywords: ['أقل', 'اقل', 'الأقل', 'الاقل', 'أضعف'],
+      label: 'الأقل تقييمًا',
+      run: async (s) => {
+        const { data, error } = await supabase!.rpc('report_ranking', { p_season: s });
+        if (error) throw new Error(friendly(error.message));
+        const rows = (data as { rank: number; full_name: string; avg_evaluation: number | null; returns_qty: number; late_days: number }[]) ?? [];
+        const rated = rows.filter((r) => r.avg_evaluation !== null);
+        if (rated.length === 0) return { title: 'الأقل تقييمًا', lines: ['مفيش تقييمات مسجلة لسه، فمفيش ترتيب.'] };
+        const low = [...rated].sort((a, b) => Number(a.avg_evaluation) - Number(b.avg_evaluation)).slice(0, 5);
+        return {
+          title: 'الأقل تقييمًا',
+          lines: low.map((r) => `• ${r.full_name} · تقييم ${r.avg_evaluation} · مرتجعات ${r.returns_qty} · أيام تأخير ${r.late_days}`),
+        };
+      },
+    },
+    {
+      id: 'most_returns_rep',
+      keywords: ['أكثر مندوب', 'اكتر مندوب', 'مرتجعات مندوب', 'أكثر مرتجعات'],
+      label: 'أكثر مندوب مرتجعات',
+      run: async (s) => {
+        const { data, error } = await supabase!.rpc('report_season', { p_season: s });
+        if (error) throw new Error(friendly(error.message));
+        const rows = (data as { full_name: string; returns_qty: number; returns_count: number }[]) ?? [];
+        const sorted = [...rows].sort((a, b) => Number(b.returns_qty) - Number(a.returns_qty)).filter((r) => Number(r.returns_qty) > 0);
+        if (sorted.length === 0) return { title: 'أكثر مندوب مرتجعات', lines: ['مفيش مرتجعات مسجلة في الموسم ده.'] };
+        return {
+          title: 'أكثر مندوب مرتجعات',
+          lines: sorted.slice(0, 6).map((r) => `• ${r.full_name} · ${Number(r.returns_qty)} قطعة في ${r.returns_count} مرتجع`),
+        };
+      },
+    },
+    {
+      id: 'dest_returns',
+      keywords: ['أكثر وجهة', 'اكتر وجهة', 'وجهة مرتجعات', 'وجهات مرتجعات'],
+      label: 'أكثر وجهة مرتجعات',
+      run: async (s) => {
+        const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 90);
+        const { data, error } = await supabase!.rpc('report_returns', { p_season: s, p_from: iso(from), p_to: iso(to) });
+        if (error) throw new Error(friendly(error.message));
+        const rows = ((data as { by_destination?: { destination: string; count: number; quantity: number }[] }).by_destination) ?? [];
+        if (rows.length === 0) return { title: 'أكثر وجهة مرتجعات', lines: ['مفيش مرتجعات مسجلة في آخر ٩٠ يوم.'] };
+        return {
+          title: 'أكثر وجهة مرتجعات',
+          lines: rows.slice(0, 6).map((r) => `• ${r.destination} · ${Number(r.quantity)} قطعة في ${r.count} مرتجع`),
+        };
+      },
+    },
+    {
+      id: 'avg_loading',
+      keywords: ['تحميل', 'وقت التحميل', 'متوسط التحميل', 'انتظار'],
+      label: 'متوسط وقت التحميل والانتظار',
+      run: async (s) => {
+        const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 30);
+        const { data, error } = await supabase!.rpc('report_warehouse', { p_season: s, p_from: iso(from), p_to: iso(to) });
+        if (error) throw new Error(friendly(error.message));
+        const rows = (data as { name: string; avg_wait_minutes: number | null; avg_load_minutes: number | null; arrivals: number }[]) ?? [];
+        if (rows.length === 0) return { title: 'متوسط وقت التحميل', lines: ['مفيش مخازن في الموسم ده.'] };
+        return {
+          title: 'متوسط وقت التحميل والانتظار (آخر ٣٠ يوم)',
+          lines: rows.map((r) => `• ${r.name} · انتظار ${r.avg_wait_minutes ?? '—'} د · تحميل ${r.avg_load_minutes ?? '—'} د · ${r.arrivals} وصول`),
+        };
+      },
+    },
+    {
+      id: 'compare_seasons',
+      keywords: ['مقارنة موسم', 'قارن موسم', 'مقارنة المواسم', 'موسمين'],
+      label: 'مقارنة موسمين',
+      run: async (s) => {
+        const { data: seasons, error: e1 } = await supabase!.from('seasons').select('id, name').neq('id', s).limit(1);
+        if (e1) throw new Error(friendly(e1.message));
+        const other = ((seasons as { id: string; name: string }[]) ?? [])[0];
+        if (!other) return { title: 'مقارنة مواسم', lines: ['مفيش موسم تاني للمقارنة لسه.'] };
+        const { data, error } = await supabase!.rpc('report_compare', { p_season_a: s, p_season_b: other.id });
+        if (error) throw new Error(friendly(error.message));
+        const d = data as { a: Record<string, number | string>; b: Record<string, number | string> };
+        const line = (label: string, k: string) => `${label}: ${d.a[k] ?? '—'} مقابل ${d.b[k] ?? '—'}`;
+        return {
+          title: `مقارنة ${d.a.name} و${d.b.name}`,
+          lines: [
+            line('مناديب', 'reps'), line('رحلات', 'trips'), line('وجهات تمت', 'destinations_done'),
+            line('كمية مرتجعة', 'returns_qty'), line('مستحقات', 'dues_total'),
+            line('متوسط التقييم', 'avg_evaluation'), line('متوسط انتظار المخزن (د)', 'avg_wait_minutes'),
+            line('متوسط تحميل المخزن (د)', 'avg_load_minutes'),
+          ],
+        };
+      },
+    },
+    {
+      id: 'compare_reps',
+      keywords: ['قارن', 'مقارنة مندوب', 'أداء'],
+      label: 'مقارنة مندوبين',
+      run: async (s, text) => {
+        const { data: reps, error: e1 } = await supabase!.from('reps').select('id, full_name').eq('season_id', s);
+        if (e1) throw new Error(friendly(e1.message));
+        const list = (reps as { id: string; full_name: string }[]) ?? [];
+        const named = list.filter((r) => text.includes(r.full_name));
+        if (named.length < 2) {
+          return { title: 'مقارنة مندوبين', lines: ['اكتب اسمين من مناديب الموسم في السؤال، مثال: قارن أداء أحمد سيد ومحمد علي.'] };
+        }
+        const { data, error } = await supabase!.rpc('report_season', { p_season: s });
+        if (error) throw new Error(friendly(error.message));
+        const rows = (data as { rep_id: string; full_name: string; trips: number; destinations_done: number; dues_total: number; avg_evaluation: number | null; returns_qty: number; late_days: number }[]) ?? [];
+        const picked = named.slice(0, 2).map((n) => rows.find((r) => r.rep_id === n.id)).filter(Boolean) as typeof rows;
+        return {
+          title: `مقارنة ${picked.map((r) => r.full_name).join(' و')}`,
+          lines: picked.map((r) => `• ${r.full_name} · رحلات ${r.trips} · وجهات ${r.destinations_done} · مستحقات ${r.dues_total} · تقييم ${r.avg_evaluation ?? '—'} · مرتجعات ${r.returns_qty} · تأخير ${r.late_days} يوم`),
+        };
+      },
+    },
+    {
+      id: 'problems',
+      keywords: ['مشاكل', 'مشكلات', 'مشكلة', 'متكرر'],
+      label: 'المشكلات المتكررة',
+      run: async (s) => {
+        const { data, error } = await supabase!.from('alerts').select('type').eq('season_id', s);
+        if (error) throw new Error(friendly(error.message));
+        const rows = (data as { type: string }[]) ?? [];
+        if (rows.length === 0) return { title: 'المشكلات المتكررة', lines: ['مفيش تنبيهات مسجلة في الموسم ده.'] };
+        const counts = new Map<string, number>();
+        for (const r of rows) counts.set(r.type, (counts.get(r.type) ?? 0) + 1);
+        const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+        return { title: 'المشكلات المتكررة', lines: top.map(([t, c]) => `• ${t} · ${c} تنبيه`) };
+      },
+    },
   ];
 
   async function ask() {
@@ -127,7 +274,7 @@ export default function Assistant({ seasonId = null }: { seasonId?: string | nul
       return;
     }
     try {
-      setAnswer(await hit.run(seasonId));
+      setAnswer(await hit.run(seasonId, text));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -143,7 +290,7 @@ export default function Assistant({ seasonId = null }: { seasonId?: string | nul
       </p>
 
       <div className="et-row" style={{ gap: 8, marginTop: 10 }}>
-        <input className="et-input" placeholder="اسأل: حالة اليوم، المرتجعات المنتظرة، التأخير، المستحقات، التقييمات"
+        <input className="et-input" placeholder="اسأل: أفضل مندوب، أكثر مندوب مرتجعات، متوسط التحميل، قارن موسمين، المشكلات المتكررة"
                value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ask(); }} />
         <button className="et-btn" disabled={busy} onClick={ask}>{busy ? '…' : 'اسأل'}</button>
       </div>
