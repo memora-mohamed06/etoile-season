@@ -83,33 +83,9 @@ begin
           note = excluded.note, updated_by = app.uid(), updated_at = now();
   end if;
 
-  -- لو التاريخ النهاردة: نجهّز الرحلة فورًا
-  if p_date = current_date then
-    select * into v_trip from trips where rep_id = p_rep and work_date = p_date and status in ('open','departed') limit 1;
-    if found then
-      update trips set warehouse_id = coalesce(p_warehouse, warehouse_id),
-                       vehicle_id = coalesce(p_vehicle, vehicle_id)
-       where id = v_trip.id returning id into v_trip_id;
-      if coalesce(array_length(v_plan.destination_ids, 1), 0) > 0 then
-        delete from trip_destinations where trip_id = v_trip_id and status = 'planned' and arrived_at is null;
-        foreach v_dest in array v_plan.destination_ids loop
-          v_seq := v_seq + 1;
-          insert into trip_destinations (trip_id, destination_id, seq) values (v_trip_id, v_dest, v_seq);
-        end loop;
-      end if;
-    else
-      insert into trips (season_id, rep_id, warehouse_id, vehicle_id, work_date, status, work_state)
-      values (v_rep.season_id, p_rep, p_warehouse, p_vehicle, p_date, 'open', 'not_started')
-      returning id into v_trip_id;
-      if coalesce(array_length(v_plan.destination_ids, 1), 0) > 0 then
-        delete from trip_destinations where trip_id = v_trip_id and status = 'planned' and arrived_at is null;
-        foreach v_dest in array v_plan.destination_ids loop
-          v_seq := v_seq + 1;
-          insert into trip_destinations (trip_id, destination_id, seq) values (v_trip_id, v_dest, v_seq);
-        end loop;
-      end if;
-    end if;
-  end if;
+  -- مفيش إنشاء رحلة هنا عن قصد: الرحلة بتتعمل مرة واحدة عند تسجيل وصول المندوب،
+  -- والتريجر apply_day_plan بيملا العربية والوجهات من الخطة. كده مفيش تكرار ولا تعارض
+  -- مع قيد (رحلة مفتوحة واحدة لكل مندوب).
 
   return v_plan.id;
 end $$;
