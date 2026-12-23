@@ -17,6 +17,7 @@ import Assistant from './Assistant';
 import Alerts from './Alerts';
 import Users from './Users';
 import Settings from './Settings';
+import DayPlan from './DayPlan';
 import PasswordChange from './PasswordChange';
 import Notifications from './Notifications';
 
@@ -26,6 +27,7 @@ const TABS = [
   { id: 'warehouses', label: 'مركز المخازن' },
   { id: 'reps', label: 'المناديب' },
   { id: 'seasons', label: 'المواسم' },
+  { id: 'plan', label: 'توزيع اليوم' },
   { id: 'schedules', label: 'المواعيد اليومية' },
   { id: 'returns', label: 'المرتجعات' },
   { id: 'evals', label: 'التقييم' },
@@ -125,6 +127,7 @@ export default function AdminShell({ profile }: { profile: Profile }) {
         {tab === 'assistant' && <Assistant seasonId={seasonId} />}
         {tab === 'alerts' && <Alerts version={version} seasonId={seasonId} />}
         {tab === 'users' && <Users version={version} />}
+        {tab === 'plan' && <DayPlan seasonId={seasonId} />}
         {tab === 'settings' && <Settings version={version} seasonId={seasonId} />}
         {tab === 'notifs' && <Notifications version={version} />}
       </div>
